@@ -16,6 +16,14 @@
   <meta name="apple-mobile-web-app-title" content="Fitness">
 
   <style>
+    /* =====================================================================
+       STYLES
+       Colours live in CSS variables below. Light mode uses :root, dark mode
+       overrides them under [data-theme="dark"], so the rest of the CSS just
+       uses var(--name) and works for both themes.
+       ===================================================================== */
+
+    /* ---------- Colours and sizes (light theme) ---------- */
     :root {
       --bg: #f4f5f7;
       --surface: #ffffff;
@@ -33,6 +41,7 @@
       --radius-sm: 12px;
       color-scheme: light;
     }
+    /* ---------- Dark theme: same variable names, dark values ---------- */
     :root[data-theme="dark"] {
       --bg: #0e0f13;
       --surface: #181a20;
@@ -49,6 +58,7 @@
       color-scheme: dark;
     }
 
+    /* ---------- Page basics ---------- */
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html { -webkit-text-size-adjust: 100%; }
     body {
@@ -319,12 +329,26 @@
   </style>
 
   <script>
+    // =====================================================================
+    // HEAD SCRIPT: runs before the page is drawn
+    // =====================================================================
+
+    /**
+     * store: a small wrapper around localStorage.
+     *   store.get(key)        -> the saved string, or null
+     *   store.set(key, value) -> saves a string
+     *   store.persistent      -> true if data really survives a reload
+     * It tests localStorage once at startup. If that fails (e.g. a sandboxed
+     * preview), everything is kept in the `memory` object instead.
+     */
     // Safe storage: some previews run the page in a sandbox where localStorage throws.
     // In that case keep data in memory for the session instead of crashing.
     const store = (function () {
+      // Fallback storage used when localStorage is unavailable
       const memory = {};
       let persistent = false;
       try {
+        // Try writing and removing a throwaway key to see if storage works
         const k = '__ft_test__';
         localStorage.setItem(k, '1');
         localStorage.removeItem(k);
@@ -343,6 +367,11 @@
       };
     })();
 
+    /**
+     * Pick the theme as early as possible: use the saved choice if there is
+     * one, otherwise follow the phone/computer's light/dark setting. The CSS
+     * reads the `data-theme` attribute on <html>.
+     */
     // Apply the saved theme (or the system preference) before the page paints, to avoid a flash
     (function () {
       const saved = store.get('fitness-tracker.theme');
@@ -434,9 +463,20 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
+    // =====================================================================
+    // MAIN SCRIPT
+    // Sections: setup -> data -> helpers -> history list -> log form
+    //           -> export -> theme -> startup
+    // =====================================================================
+
+    // ---------- Setup ----------
+
+    // localStorage key that holds the list of workouts (as JSON)
     const STORAGE_KEY = 'fitness-tracker.workouts';
+    // Shorthand: $('exercise') is the element with id="exercise"
     const $ = (id) => document.getElementById(id);
 
+    // Inline SVG icons, inserted with innerHTML where a button needs an icon
     const ICONS = {
       sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
       moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
@@ -444,33 +484,59 @@
       x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
     };
 
+    // ---------- Data: loading and saving workouts ----------
+
+    /**
+     * normalize(w): make sure a workout uses the current format.
+     *   Old format: { sets: 3, reps: 10, weight: 60, ... }
+     *   New format: { sets: [{ reps: 10, weight: 60 }, x3], ... }
+     * Entries already in the new format are returned unchanged.
+     */
     // A workout is { id, createdAt, date, exercise, unit, notes, sets: [{ reps, weight }] }.
     // Older entries stored one sets/reps/weight for every set: expand those into a list.
     function normalize(w) {
       if (Array.isArray(w.sets)) return w;
       const count = Math.max(1, Number(w.sets) || 1);
+      // Pull out the old single reps/weight; keep every other field as is
       const { reps, weight, ...rest } = w;
       return { ...rest, sets: Array.from({ length: count }, () => ({ reps: Number(reps) || 0, weight: Number(weight) || 0 })) };
     }
 
+    /**
+     * load(): read all workouts from storage, converting old entries.
+     * Returns [] if nothing is saved yet or the saved data is unreadable.
+     */
     function load() {
       try { return (JSON.parse(store.get(STORAGE_KEY)) || []).map(normalize); }
       catch { return []; }
     }
+    /** save(workouts): write the full list of workouts back to storage. */
     function save(workouts) {
       store.set(STORAGE_KEY, JSON.stringify(workouts));
     }
 
+    // The in-memory list of every workout. All changes go through here, then save().
     let workouts = load();
 
+    // ---------- Helpers ----------
+
+    /**
+     * localISODate(d): a Date as "YYYY-MM-DD" in the user's own time zone.
+     * (toISOString() alone uses UTC, which can be a day off late at night.)
+     */
     function localISODate(d) {
       return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     }
+    /**
+     * dayLabel("2026-12-04"): a friendly heading for a date.
+     * Returns "Today", "Yesterday", or e.g. "Fri, Dec 4" (year added if not this year).
+     */
     function dayLabel(iso) {
       const today = new Date();
       const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
       if (iso === localISODate(today)) return 'Today';
       if (iso === localISODate(yesterday)) return 'Yesterday';
+      // Build the date from its parts so it is treated as local time, not UTC
       const [y, m, d] = iso.split('-').map(Number);
       const date = new Date(y, m - 1, d);
       return date.toLocaleDateString(undefined, {
@@ -479,6 +545,10 @@
       });
     }
 
+    /**
+     * toast(message): show a short message at the bottom of the screen
+     * for ~2 seconds. Calling it again restarts the timer.
+     */
     let toastTimer;
     function toast(message) {
       const el = $('toast');
@@ -488,6 +558,7 @@
       toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
     }
 
+    /** chip(text): create one small rounded label, e.g. "3 × 10 @ 60 kg". */
     function chip(text) {
       const s = document.createElement('span');
       s.className = 'chip';
@@ -495,6 +566,11 @@
       return s;
     }
 
+    /**
+     * summarizeSets(sets, unit): turn a list of sets into short text labels.
+     * Consecutive sets with the same reps AND weight are merged and counted.
+     * A weight of 0 means bodyweight.
+     */
     // Collapse back-to-back identical sets: 10@60, 10@60, 8@65 -> "2 × 10 @ 60 kg", "1 × 8 @ 65 kg"
     function summarizeSets(sets, unit) {
       const groups = [];
@@ -506,7 +582,20 @@
       return groups.map(g => `${g.count} × ${g.reps} ${g.weight ? `@ ${g.weight} ${unit}` : 'bodyweight'}`);
     }
 
+    // ---------- History list ----------
+
+    /**
+     * render(): rebuild the History section from `workouts`.
+     * Called after every add/delete and whenever the filter box changes.
+     *   1. Apply the filter and sort newest first
+     *   2. Group the workouts by date
+     *   3. Draw a heading per day and a row per workout (name, set chips,
+     *      notes, delete button)
+     *   4. Update the empty message, the entry count and the exercise
+     *      suggestions shown while typing
+     */
     function render() {
+      // 1. Filter by the search box, then newest date first (newest entry first within a day)
       const filter = $('filter').value.trim().toLowerCase();
       const rows = workouts
         .filter(w => !filter || w.exercise.toLowerCase().includes(filter))
@@ -519,6 +608,7 @@
         groups.get(w.date).push(w);
       }
 
+      // 3. Draw each day: a label ("Today") followed by a card listing its workouts
       const history = $('history');
       history.innerHTML = '';
       for (const [date, items] of groups) {
@@ -534,6 +624,7 @@
           const li = document.createElement('li');
           li.className = 'entry';
 
+          // Left side: exercise name, set chips and optional notes
           const main = document.createElement('div');
           main.className = 'entry-main';
           const name = document.createElement('div');
@@ -581,6 +672,7 @@
         history.appendChild(day);
       }
 
+      // 4. Empty-state message and the "N entries" counter
       $('empty').style.display = rows.length ? 'none' : 'block';
       $('empty').textContent = workouts.length
         ? 'No workouts match that filter.'
@@ -604,10 +696,15 @@
        2. Each set has its own reps + weight; "Add set" copies the previous set
        3. Once a set has reps -> notes, date and Save appear */
 
+    // Form state (reset after each save by resetForm())
     let unit = store.get('fitness-tracker.unit') || 'kg';
     let setsTouched = false;   // has the user edited the sets for this entry?
     let prefillKey = null;     // what the set rows were last pre-filled from
 
+    /**
+     * setUnit('kg' | 'lb'): choose the weight unit for the entry being logged.
+     * Remembers the choice for next time and highlights the matching button.
+     */
     function setUnit(u) {
       unit = u;
       store.set('fitness-tracker.unit', u);
@@ -615,10 +712,16 @@
         b.setAttribute('aria-pressed', String(b.dataset.unit === u));
       }
     }
+    // Clicking kg or lb switches the unit
     for (const b of document.querySelectorAll('.segmented button')) {
       b.addEventListener('click', () => setUnit(b.dataset.unit));
     }
 
+    /**
+     * lastSession(name): the most recent workout with this exercise name
+     * (ignoring upper/lower case), or undefined if it was never logged.
+     * Used for the "Last time" reminder, pre-filling sets and keeping names consistent.
+     */
     function lastSession(name) {
       const key = name.toLowerCase();
       return workouts
@@ -626,9 +729,16 @@
         .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)[0];
     }
 
+    // The <ol> that holds one row per set
     const setRowsEl = $('sets');
+    // Every reps/weight input in order: set 1 reps, set 1 weight, set 2 reps, ...
     const setInputs = () => [...setRowsEl.querySelectorAll('input')];
 
+    /**
+     * renumberSets(): after adding/removing a row, renumber the sets 1, 2, 3...
+     * and update the screen-reader labels. The remove (×) button is hidden
+     * when only one set is left, so there is always at least one row.
+     */
     function renumberSets() {
       const rows = [...setRowsEl.children];
       rows.forEach((li, i) => {
@@ -640,6 +750,12 @@
       });
     }
 
+    /**
+     * addSetRow({ reps, weight }): add one set row to the bottom of the list,
+     * optionally pre-filled. Returns the new row element.
+     * Typing in the row marks the sets as edited (so pre-fill stops replacing
+     * them); the × button removes the row.
+     */
     function addSetRow({ reps = '', weight = '' } = {}) {
       const li = document.createElement('li');
       li.className = 'set-row';
@@ -664,11 +780,16 @@
       return li;
     }
 
+    /** fillSets(sets): replace all rows with the given sets (used for pre-fill). */
     function fillSets(sets) {
       setRowsEl.innerHTML = '';
       for (const s of sets) addSetRow(s);
     }
 
+    /**
+     * readSets(): read the set rows into [{ reps, weight }].
+     * Rows without reps are skipped; an empty weight becomes 0 (bodyweight).
+     */
     function readSets() {
       return [...setRowsEl.children]
         .map(li => ({
@@ -678,12 +799,24 @@
         .filter(s => s.reps > 0);
     }
 
+    /**
+     * updateSteps(): show or hide the form steps (the "cascade"):
+     *   - Sets step: visible once an exercise has been typed
+     *   - Notes/date/Save step: visible once at least one set has reps
+     */
     function updateSteps() {
       const hasExercise = $('exercise').value.trim() !== '';
       $('step-sets').hidden = !hasExercise;
       $('step-finish').hidden = !(hasExercise && readSets().length > 0);
     }
 
+    /**
+     * Typing in the Exercise field:
+     *   - shows the "Last time" reminder if this exercise was logged before
+     *   - pre-fills the sets from last time (or one empty row for a new one),
+     *     but only until the user edits the sets themselves
+     *   - reveals the next step(s)
+     */
     $('exercise').addEventListener('input', () => {
       const name = $('exercise').value.trim();
       const last = name ? lastSession(name) : null;
@@ -700,6 +833,7 @@
 
       // Pre-fill the sets from last time, until the user starts editing them
       if (name && !setsTouched) {
+        // Only rebuild the rows when the source changes, not on every keystroke
         const key = last ? last.id : 'blank';
         if (key !== prefillKey) {
           prefillKey = key;
@@ -710,6 +844,10 @@
       updateSteps();
     });
 
+    /**
+     * "Add set" button: add a row that copies the previous set's reps and
+     * weight, then put the cursor in its reps box so it is quick to adjust.
+     */
     $('add-set').addEventListener('click', () => {
       const rows = setRowsEl.children;
       const prev = rows[rows.length - 1];
@@ -724,6 +862,12 @@
       reps.select();
     });
 
+    /**
+     * Enter key handling:
+     *   Exercise -> first set's reps
+     *   reps -> weight -> next set's reps ... (last box closes the keyboard)
+     *   Notes or Date -> save the workout
+     */
     // Enter / "Next" on the phone keyboard moves through the form instead of submitting early
     $('workout-form').addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
@@ -742,6 +886,11 @@
       }
     });
 
+    /**
+     * resetForm(): clear the form after saving, back to just the Exercise
+     * field. The date and unit are kept, since the next exercise is usually
+     * logged on the same day.
+     */
     function resetForm() {
       $('exercise').value = '';
       $('notes').value = '';
@@ -752,6 +901,12 @@
       updateSteps();
     }
 
+    /**
+     * Saving a workout ("Save workout" button or Enter in Notes/Date):
+     *   1. Check there is an exercise name and at least one set with reps
+     *   2. Add the workout to the list and save it
+     *   3. Reset the form, redraw the history and show a confirmation
+     */
     $('workout-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const typed = $('exercise').value.trim();
@@ -762,6 +917,7 @@
       if (!sets.length) { setInputs()[0]?.focus(); return toast('Add reps for at least one set'); }
       if (!$('date').value) $('date').value = localISODate(new Date());
 
+      // 2. Create the new entry (see normalize() for the format)
       workouts.push({
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
         createdAt: Date.now(),
@@ -778,13 +934,22 @@
       toast(`Saved ${exercise} · ${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`);
     });
 
+    // Highlight the saved unit (kg/lb) when the page opens
     setUnit(unit);
 
+    // Typing in the History search box re-filters the list
     $('filter').addEventListener('input', render);
 
+    // ---------- Export ----------
+
+    /**
+     * Export button: download every workout as workouts.csv, one row per set,
+     * oldest first. Columns: date, exercise, set, reps, weight, unit, notes.
+     */
     // One CSV row per set
     $('export').addEventListener('click', () => {
       const header = ['date', 'exercise', 'set', 'reps', 'weight', 'unit', 'notes'];
+      // Wrap each value in quotes and double any quotes inside (CSV rules)
       const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
       const lines = [];
       for (const w of [...workouts].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)) {
@@ -793,12 +958,19 @@
         });
       }
       const csv = [header.join(','), ...lines].join('\n');
+      // Trigger the download with a temporary link
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
       a.download = 'workouts.csv';
       a.click();
     });
 
+    // ---------- Light / dark theme ----------
+
+    /**
+     * updateTheme(): sync the theme button's icon and label with the current
+     * theme, and set the phone's status-bar colour to match the background.
+     */
     // Theme toggle
     function updateTheme() {
       const dark = document.documentElement.dataset.theme === 'dark';
@@ -809,6 +981,7 @@
       // Match the phone's status bar to the app background
       $('theme-color').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     }
+    // Theme button: switch light <-> dark and remember the choice
     $('theme-toggle').addEventListener('click', () => {
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = next;
@@ -817,6 +990,9 @@
     });
     updateTheme();
 
+    // ---------- Startup ----------
+
+    // Default the date to today, warn if data can't be saved, draw the history
     $('date').value = localISODate(new Date());
     if (!store.persistent) $('storage-warning').hidden = false;
 
