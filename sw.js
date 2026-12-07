@@ -1,6 +1,6 @@
 // Minimal offline support: serve the app shell from cache, refresh it in the background.
 // Bump CACHE when shipping changes so phones pick up the new version.
-const CACHE = 'fitness-tracker-v1';
+const CACHE = 'fitness-tracker-v2';
 const ASSETS = [
   './',
   'index.html',

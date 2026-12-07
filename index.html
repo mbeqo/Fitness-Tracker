@@ -177,6 +177,62 @@
     .btn-primary { background: var(--accent); color: var(--accent-text); width: 100%; margin-top: 1rem; font-size: 1.05rem; }
     .btn-ghost { background: transparent; color: var(--accent); min-height: 40px; padding: 0.4rem 0.6rem; }
 
+    /* ---------- Cascading steps ---------- */
+    .step { margin-top: 1.1rem; animation: step-in 0.25s ease both; }
+    @keyframes step-in {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: none; }
+    }
+    .step-label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+    .sets-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
+    .hint {
+      font-size: 0.85rem; color: var(--muted);
+      background: var(--surface-2); border-radius: 10px;
+      padding: 0.5rem 0.7rem; margin: 0 0 0.6rem;
+    }
+    .hint strong { color: var(--text); font-weight: 600; }
+
+    .segmented {
+      display: inline-flex; padding: 3px; gap: 2px;
+      background: var(--surface-2); border-radius: 10px;
+    }
+    .segmented button {
+      min-width: 44px; min-height: 34px; padding: 0 0.7rem;
+      border: none; border-radius: 8px; background: transparent;
+      font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+    :root[data-theme="dark"] .segmented button[aria-pressed="true"] { background: var(--border); }
+
+    .set-cols, .set-row {
+      display: grid;
+      grid-template-columns: 2rem 1fr 1fr 44px;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .set-cols { font-size: 0.75rem; font-weight: 600; color: var(--muted); padding: 0 0 0.3rem; }
+    .set-cols span:first-child { text-align: center; }
+    .sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+    .set-row { animation: step-in 0.2s ease both; }
+    .set-num {
+      width: 2rem; height: 2rem; border-radius: 50%;
+      display: grid; place-items: center;
+      background: var(--accent-soft); color: var(--accent);
+      font-size: 0.85rem; font-weight: 700;
+    }
+    .set-row input { text-align: center; padding-left: 0.4rem; padding-right: 0.4rem; }
+    .remove-set {
+      width: 44px; height: 44px; border: none; border-radius: 10px;
+      background: transparent; color: var(--muted); cursor: pointer;
+      display: grid; place-items: center;
+    }
+    .remove-set svg { width: 18px; height: 18px; }
+    .remove-set:disabled { visibility: hidden; }
+    .btn-soft {
+      width: 100%; margin-top: 0.6rem;
+      background: var(--accent-soft); color: var(--accent);
+    }
+
     /* ---------- History ---------- */
     .history-tools { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
     .search { position: relative; flex: 1; }
@@ -314,40 +370,48 @@
       close or reload. Open <code>index.html</code> directly in your browser to keep your data.
     </p>
 
-    <form id="workout-form" class="card">
+    <form id="workout-form" class="card" novalidate>
       <div class="section-title"><h2>Log a workout</h2></div>
-      <div class="fields">
-        <label class="field full"><span>Exercise</span>
-          <input type="text" id="exercise" list="exercise-list" placeholder="e.g. Bench press"
-                 autocomplete="off" autocapitalize="words" required>
-          <datalist id="exercise-list"></datalist>
-        </label>
-        <label class="field"><span>Sets</span>
-          <input type="number" id="sets" inputmode="numeric" min="1" value="3" required>
-        </label>
-        <label class="field"><span>Reps</span>
-          <input type="number" id="reps" inputmode="numeric" min="1" value="10" required>
-        </label>
-        <label class="field"><span>Weight</span>
-          <input type="number" id="weight" inputmode="decimal" min="0" step="0.5" placeholder="Bodyweight">
-        </label>
-        <label class="field"><span>Unit</span>
-          <select id="unit">
-            <option>kg</option>
-            <option>lb</option>
-          </select>
-        </label>
-        <label class="field full"><span>Date</span>
-          <input type="date" id="date" required>
-        </label>
-        <label class="field full"><span>Notes</span>
-          <input type="text" id="notes" placeholder="Optional: how did it feel?">
-        </label>
+      <!-- Step 1: exercise -->
+      <label class="field"><span>Exercise</span>
+        <input type="text" id="exercise" list="exercise-list" placeholder="e.g. Bench press"
+               autocomplete="off" autocapitalize="words" enterkeyhint="next">
+        <datalist id="exercise-list"></datalist>
+      </label>
+
+      <!-- Step 2: sets (appears once an exercise is entered) -->
+      <div id="step-sets" class="step" hidden>
+        <div class="sets-head">
+          <span class="step-label">Sets</span>
+          <div class="segmented" role="group" aria-label="Weight unit">
+            <button type="button" data-unit="kg">kg</button>
+            <button type="button" data-unit="lb">lb</button>
+          </div>
+        </div>
+        <p class="hint" id="last-time" hidden></p>
+        <div class="set-cols" aria-hidden="true"><span>Set</span><span>Reps</span><span>Weight</span><span></span></div>
+        <ol id="sets" class="sets"></ol>
+        <button type="button" class="btn btn-soft" id="add-set">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Add set
+        </button>
       </div>
-      <button type="submit" class="btn btn-primary">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        Add workout
-      </button>
+
+      <!-- Step 3: details + save (appears once a set has reps) -->
+      <div id="step-finish" class="step" hidden>
+        <div class="fields">
+          <label class="field full"><span>Notes</span>
+            <input type="text" id="notes" placeholder="Optional: how did it feel?" enterkeyhint="done">
+          </label>
+          <label class="field full"><span>Date</span>
+            <input type="date" id="date" required>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>
+          Save workout
+        </button>
+      </div>
     </form>
 
     <section>
@@ -376,11 +440,21 @@
     const ICONS = {
       sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
       moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
-      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>'
+      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+      x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
     };
 
+    // A workout is { id, createdAt, date, exercise, unit, notes, sets: [{ reps, weight }] }.
+    // Older entries stored one sets/reps/weight for every set: expand those into a list.
+    function normalize(w) {
+      if (Array.isArray(w.sets)) return w;
+      const count = Math.max(1, Number(w.sets) || 1);
+      const { reps, weight, ...rest } = w;
+      return { ...rest, sets: Array.from({ length: count }, () => ({ reps: Number(reps) || 0, weight: Number(weight) || 0 })) };
+    }
+
     function load() {
-      try { return JSON.parse(store.get(STORAGE_KEY)) || []; }
+      try { return (JSON.parse(store.get(STORAGE_KEY)) || []).map(normalize); }
       catch { return []; }
     }
     function save(workouts) {
@@ -421,6 +495,17 @@
       return s;
     }
 
+    // Collapse back-to-back identical sets: 10@60, 10@60, 8@65 -> "2 × 10 @ 60 kg", "1 × 8 @ 65 kg"
+    function summarizeSets(sets, unit) {
+      const groups = [];
+      for (const s of sets) {
+        const last = groups[groups.length - 1];
+        if (last && last.reps === s.reps && last.weight === s.weight) last.count++;
+        else groups.push({ ...s, count: 1 });
+      }
+      return groups.map(g => `${g.count} × ${g.reps} ${g.weight ? `@ ${g.weight} ${unit}` : 'bodyweight'}`);
+    }
+
     function render() {
       const filter = $('filter').value.trim().toLowerCase();
       const rows = workouts
@@ -456,10 +541,7 @@
           name.textContent = w.exercise;
           const stats = document.createElement('div');
           stats.className = 'entry-stats';
-          stats.append(
-            chip(`${w.sets} × ${w.reps}`),
-            chip(w.weight ? `${w.weight} ${w.unit}` : 'Bodyweight')
-          );
+          stats.append(...summarizeSets(w.sets, w.unit).map(chip));
           main.append(name, stats);
           if (w.notes) {
             const notes = document.createElement('div');
@@ -517,36 +599,200 @@
       }
     }
 
+    /* ---------- Cascading log form ----------
+       1. Type an exercise -> the sets step appears, pre-filled from the last time you did it
+       2. Each set has its own reps + weight; "Add set" copies the previous set
+       3. Once a set has reps -> notes, date and Save appear */
+
+    let unit = store.get('fitness-tracker.unit') || 'kg';
+    let setsTouched = false;   // has the user edited the sets for this entry?
+    let prefillKey = null;     // what the set rows were last pre-filled from
+
+    function setUnit(u) {
+      unit = u;
+      store.set('fitness-tracker.unit', u);
+      for (const b of document.querySelectorAll('.segmented button')) {
+        b.setAttribute('aria-pressed', String(b.dataset.unit === u));
+      }
+    }
+    for (const b of document.querySelectorAll('.segmented button')) {
+      b.addEventListener('click', () => setUnit(b.dataset.unit));
+    }
+
+    function lastSession(name) {
+      const key = name.toLowerCase();
+      return workouts
+        .filter(w => w.exercise.toLowerCase() === key)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)[0];
+    }
+
+    const setRowsEl = $('sets');
+    const setInputs = () => [...setRowsEl.querySelectorAll('input')];
+
+    function renumberSets() {
+      const rows = [...setRowsEl.children];
+      rows.forEach((li, i) => {
+        li.querySelector('.set-num').textContent = i + 1;
+        li.querySelector('.reps').setAttribute('aria-label', `Set ${i + 1} reps`);
+        li.querySelector('.weight').setAttribute('aria-label', `Set ${i + 1} weight`);
+        li.querySelector('.remove-set').setAttribute('aria-label', `Remove set ${i + 1}`);
+        li.querySelector('.remove-set').disabled = rows.length === 1;
+      });
+    }
+
+    function addSetRow({ reps = '', weight = '' } = {}) {
+      const li = document.createElement('li');
+      li.className = 'set-row';
+      li.innerHTML = `
+        <span class="set-num"></span>
+        <input class="reps" type="number" inputmode="numeric" min="1" placeholder="Reps" enterkeyhint="next">
+        <input class="weight" type="number" inputmode="decimal" min="0" step="0.5" placeholder="BW" enterkeyhint="next">
+        <button type="button" class="remove-set">${ICONS.x}</button>`;
+      li.querySelector('.reps').value = reps || '';
+      li.querySelector('.weight').value = weight || '';
+      for (const input of li.querySelectorAll('input')) {
+        input.addEventListener('input', () => { setsTouched = true; updateSteps(); });
+      }
+      li.querySelector('.remove-set').addEventListener('click', () => {
+        li.remove();
+        setsTouched = true;
+        renumberSets();
+        updateSteps();
+      });
+      setRowsEl.appendChild(li);
+      renumberSets();
+      return li;
+    }
+
+    function fillSets(sets) {
+      setRowsEl.innerHTML = '';
+      for (const s of sets) addSetRow(s);
+    }
+
+    function readSets() {
+      return [...setRowsEl.children]
+        .map(li => ({
+          reps: Number(li.querySelector('.reps').value) || 0,
+          weight: Number(li.querySelector('.weight').value) || 0
+        }))
+        .filter(s => s.reps > 0);
+    }
+
+    function updateSteps() {
+      const hasExercise = $('exercise').value.trim() !== '';
+      $('step-sets').hidden = !hasExercise;
+      $('step-finish').hidden = !(hasExercise && readSets().length > 0);
+    }
+
+    $('exercise').addEventListener('input', () => {
+      const name = $('exercise').value.trim();
+      const last = name ? lastSession(name) : null;
+
+      // "Last time" reminder
+      const hint = $('last-time');
+      hint.hidden = !last;
+      if (last) {
+        hint.innerHTML = '';
+        const label = document.createElement('strong');
+        label.textContent = `Last time · ${dayLabel(last.date)}: `;
+        hint.append(label, summarizeSets(last.sets, last.unit).join(', '));
+      }
+
+      // Pre-fill the sets from last time, until the user starts editing them
+      if (name && !setsTouched) {
+        const key = last ? last.id : 'blank';
+        if (key !== prefillKey) {
+          prefillKey = key;
+          if (last) { fillSets(last.sets); setUnit(last.unit); }
+          else fillSets([{}]);
+        }
+      }
+      updateSteps();
+    });
+
+    $('add-set').addEventListener('click', () => {
+      const rows = setRowsEl.children;
+      const prev = rows[rows.length - 1];
+      const li = addSetRow(prev ? {
+        reps: prev.querySelector('.reps').value,
+        weight: prev.querySelector('.weight').value
+      } : {});
+      setsTouched = true;
+      updateSteps();
+      const reps = li.querySelector('.reps');
+      reps.focus();
+      reps.select();
+    });
+
+    // Enter / "Next" on the phone keyboard moves through the form instead of submitting early
+    $('workout-form').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+      e.preventDefault();
+      const t = e.target;
+      if (t.id === 'exercise') {
+        updateSteps();
+        const first = setInputs()[0];
+        if (first && !$('step-sets').hidden) { first.focus(); first.select(); }
+      } else if (t.id === 'notes' || t.id === 'date') {
+        $('workout-form').requestSubmit();
+      } else {
+        const inputs = setInputs();
+        const next = inputs[inputs.indexOf(t) + 1];
+        if (next) { next.focus(); next.select(); } else t.blur();
+      }
+    });
+
+    function resetForm() {
+      $('exercise').value = '';
+      $('notes').value = '';
+      setRowsEl.innerHTML = '';
+      $('last-time').hidden = true;
+      setsTouched = false;
+      prefillKey = null;
+      updateSteps();
+    }
+
     $('workout-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      const typed = $('exercise').value.trim();
+      // Reuse the existing spelling so "bench press" and "Bench press" stay one exercise
+      const exercise = typed ? (lastSession(typed)?.exercise ?? typed) : '';
+      const sets = readSets();
+      if (!exercise) { $('exercise').focus(); return toast('Enter an exercise'); }
+      if (!sets.length) { setInputs()[0]?.focus(); return toast('Add reps for at least one set'); }
+      if (!$('date').value) $('date').value = localISODate(new Date());
+
       workouts.push({
         id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
         createdAt: Date.now(),
         date: $('date').value,
-        exercise: $('exercise').value.trim(),
-        sets: Number($('sets').value),
-        reps: Number($('reps').value),
-        weight: Number($('weight').value) || 0,
-        unit: $('unit').value,
+        exercise,
+        unit,
+        sets,
         notes: $('notes').value.trim()
       });
       save(workouts);
-      $('exercise').value = '';
-      $('weight').value = '';
-      $('notes').value = '';
       document.activeElement.blur(); // close the on-screen keyboard
+      resetForm();
       render();
-      toast('Workout added');
+      toast(`Saved ${exercise} · ${sets.length} ${sets.length === 1 ? 'set' : 'sets'}`);
     });
+
+    setUnit(unit);
 
     $('filter').addEventListener('input', render);
 
+    // One CSV row per set
     $('export').addEventListener('click', () => {
-      const header = ['date', 'exercise', 'sets', 'reps', 'weight', 'unit', 'notes'];
+      const header = ['date', 'exercise', 'set', 'reps', 'weight', 'unit', 'notes'];
       const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
-      const csv = [header.join(',')]
-        .concat(workouts.map(w => header.map(h => esc(w[h] ?? '')).join(',')))
-        .join('\n');
+      const lines = [];
+      for (const w of [...workouts].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)) {
+        w.sets.forEach((s, i) => {
+          lines.push([w.date, w.exercise, i + 1, s.reps, s.weight || '', w.unit, w.notes].map(esc).join(','));
+        });
+      }
+      const csv = [header.join(','), ...lines].join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
       a.download = 'workouts.csv';

@@ -4,10 +4,12 @@ Fitness tracker, super basic functionality.
 ## Usage
 Open `index.html` in any browser. No install or server needed.
 
-- Log a workout: exercise, sets, reps, weight (kg/lb, blank = bodyweight), date, optional notes
+- Log a workout step by step: type the exercise → the sets appear → once a set has reps, notes/date/Save appear
+- Each set has its own reps and weight (blank weight = bodyweight); **Add set** copies the previous set
+- Exercises you've done before are pre-filled from last time, with a "Last time" reminder
 - History grouped by day (Today, Yesterday, …), with a filter by exercise and tap-twice-to-delete
 - Exercise names you've used before are suggested as you type
-- Export everything to CSV
+- Export everything to CSV (one row per set)
 - Light/dark mode button (follows your system setting until you pick one)
 
 Data is saved in your browser's `localStorage`, so it stays on that browser/device.
