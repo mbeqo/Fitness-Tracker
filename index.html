@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fitness Tracker</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem;
+      color: #1f2328;
+      background: #f6f8fa;
+    }
+    h1 { margin-top: 0; }
+    form, .card {
+      background: #fff;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 0.75rem;
+    }
+    label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.25rem; }
+    input {
+      padding: 0.5rem;
+      font-size: 1rem;
+      border: 1px solid #d0d7de;
+      border-radius: 6px;
+    }
+    button {
+      padding: 0.55rem 1rem;
+      font-size: 1rem;
+      border: none;
+      border-radius: 6px;
+      background: #1f6feb;
+      color: #fff;
+      cursor: pointer;
+    }
+    button.secondary { background: #6e7781; }
+    button.delete { background: transparent; color: #cf222e; padding: 0.2rem 0.4rem; }
+    .actions { margin-top: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.45rem; border-bottom: 1px solid #eaeef2; }
+    th { font-size: 0.8rem; text-transform: uppercase; color: #57606a; }
+    .empty { color: #57606a; font-style: italic; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Fitness Tracker</h1>
+
+  <form id="workout-form">
+    <div class="grid">
+      <label>Date
+        <input type="date" id="date" required>
+      </label>
+      <label>Exercise
+        <input type="text" id="exercise" list="exercise-list" placeholder="e.g. Bench press" required>
+        <datalist id="exercise-list"></datalist>
+      </label>
+      <label>Sets
+        <input type="number" id="sets" min="1" value="3" required>
+      </label>
+      <label>Reps
+        <input type="number" id="reps" min="1" value="10" required>
+      </label>
+      <label>Weight
+        <input type="number" id="weight" min="0" step="0.5" placeholder="0 for bodyweight">
+      </label>
+      <label>Unit
+        <select id="unit" style="padding:0.5rem;font-size:1rem;border:1px solid #d0d7de;border-radius:6px;">
+          <option>kg</option>
+          <option>lb</option>
+        </select>
+      </label>
+    </div>
+    <label style="margin-top:0.75rem">Notes (optional)
+      <input type="text" id="notes" placeholder="How did it feel?">
+    </label>
+    <div class="actions">
+      <button type="submit">Add workout</button>
+    </div>
+  </form>
+
+  <div class="card">
+    <div class="toolbar">
+      <h2 style="margin:0">History</h2>
+      <div class="actions" style="margin:0">
+        <input type="search" id="filter" placeholder="Filter by exercise">
+        <button type="button" class="secondary" id="export">Export CSV</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Exercise</th><th>Sets × Reps</th><th>Weight</th><th>Notes</th><th></th></tr>
+      </thead>
+      <tbody id="history"></tbody>
+    </table>
+    <p id="empty" class="empty">No workouts logged yet.</p>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'fitness-tracker.workouts';
+    const $ = (id) => document.getElementById(id);
+
+    function load() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+      catch { return []; }
+    }
+    function save(workouts) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts));
+    }
+
+    let workouts = load();
+
+    function render() {
+      const filter = $('filter').value.trim().toLowerCase();
+      const rows = workouts
+        .filter(w => !filter || w.exercise.toLowerCase().includes(filter))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+
+      const tbody = $('history');
+      tbody.innerHTML = '';
+      for (const w of rows) {
+        const tr = document.createElement('tr');
+        const cells = [
+          w.date,
+          w.exercise,
+          `${w.sets} × ${w.reps}`,
+          w.weight ? `${w.weight} ${w.unit}` : 'Bodyweight',
+          w.notes || ''
+        ];
+        for (const text of cells) {
+          const td = document.createElement('td');
+          td.textContent = text;
+          tr.appendChild(td);
+        }
+        const td = document.createElement('td');
+        const del = document.createElement('button');
+        del.className = 'delete';
+        del.textContent = '✕';
+        del.title = 'Delete';
+        del.onclick = () => {
+          if (confirm(`Delete ${w.exercise} on ${w.date}?`)) {
+            workouts = workouts.filter(x => x.id !== w.id);
+            save(workouts);
+            render();
+          }
+        };
+        td.appendChild(del);
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      }
+      $('empty').style.display = rows.length ? 'none' : 'block';
+
+      // Suggest exercises already logged
+      const names = [...new Set(workouts.map(w => w.exercise))].sort();
+      $('exercise-list').innerHTML = '';
+      for (const n of names) {
+        const opt = document.createElement('option');
+        opt.value = n;
+        $('exercise-list').appendChild(opt);
+      }
+    }
+
+    $('workout-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      workouts.push({
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+        createdAt: Date.now(),
+        date: $('date').value,
+        exercise: $('exercise').value.trim(),
+        sets: Number($('sets').value),
+        reps: Number($('reps').value),
+        weight: Number($('weight').value) || 0,
+        unit: $('unit').value,
+        notes: $('notes').value.trim()
+      });
+      save(workouts);
+      $('exercise').value = '';
+      $('weight').value = '';
+      $('notes').value = '';
+      $('exercise').focus();
+      render();
+    });
+
+    $('filter').addEventListener('input', render);
+
+    $('export').addEventListener('click', () => {
+      const header = ['date', 'exercise', 'sets', 'reps', 'weight', 'unit', 'notes'];
+      const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+      const csv = [header.join(',')]
+        .concat(workouts.map(w => header.map(h => esc(w[h] ?? '')).join(',')))
+        .join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'workouts.csv';
+      a.click();
+    });
+
+    // Default date to today (local time)
+    const now = new Date();
+    $('date').value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+    render();
+  </script>
+</body>
+</html>
