@@ -66,13 +66,42 @@
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 0.45rem; border-bottom: 1px solid var(--row); }
     th { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); }
+    .warning {
+      background: #fff8c5; color: #4d2d00; border: 1px solid #d4a72c;
+      border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.9rem; margin: 0 0 1rem;
+    }
+    :root[data-theme="dark"] .warning { background: #2e2a12; color: #e3b341; border-color: #9e6a03; }
     .empty { color: var(--muted); font-style: italic; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
   </style>
   <script>
+    // Safe storage: some previews run the page in a sandbox where localStorage throws.
+    // In that case keep data in memory for the session instead of crashing.
+    const store = (function () {
+      const memory = {};
+      let persistent = false;
+      try {
+        const k = '__ft_test__';
+        localStorage.setItem(k, '1');
+        localStorage.removeItem(k);
+        persistent = true;
+      } catch {}
+      return {
+        persistent,
+        get(key) {
+          if (persistent) { try { return localStorage.getItem(key); } catch {} }
+          return key in memory ? memory[key] : null;
+        },
+        set(key, value) {
+          memory[key] = value;
+          if (persistent) { try { localStorage.setItem(key, value); } catch {} }
+        }
+      };
+    })();
+
     // Apply the saved theme (or the system preference) before the page paints, to avoid a flash
     (function () {
-      const saved = localStorage.getItem('fitness-tracker.theme');
+      const saved = store.get('fitness-tracker.theme');
       const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     })();
@@ -83,6 +112,10 @@
     <h1>Fitness Tracker</h1>
     <button type="button" class="theme" id="theme-toggle"></button>
   </header>
+  <p id="storage-warning" class="warning" hidden>
+    Storage is blocked here (probably a preview). Workouts you add will show up but won't be saved after you
+    close or reload. Open <code>index.html</code> directly in your browser to keep your data.
+  </p>
 
   <form id="workout-form">
     <div class="grid">
@@ -139,11 +172,11 @@
     const $ = (id) => document.getElementById(id);
 
     function load() {
-      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+      try { return JSON.parse(store.get(STORAGE_KEY)) || []; }
       catch { return []; }
     }
     function save(workouts) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts));
+      store.set(STORAGE_KEY, JSON.stringify(workouts));
     }
 
     let workouts = load();
@@ -175,11 +208,20 @@
         del.className = 'delete';
         del.textContent = '✕';
         del.title = 'Delete';
+        // Click once to arm, click again within 3s to delete (no confirm() popup,
+        // which sandboxed previews block)
         del.onclick = () => {
-          if (confirm(`Delete ${w.exercise} on ${w.date}?`)) {
+          if (del.dataset.armed) {
             workouts = workouts.filter(x => x.id !== w.id);
             save(workouts);
             render();
+          } else {
+            del.dataset.armed = '1';
+            del.textContent = 'Delete?';
+            setTimeout(() => {
+              delete del.dataset.armed;
+              del.textContent = '✕';
+            }, 3000);
           }
         };
         td.appendChild(del);
@@ -246,10 +288,12 @@
     $('theme-toggle').addEventListener('click', () => {
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = next;
-      localStorage.setItem('fitness-tracker.theme', next);
+      store.set('fitness-tracker.theme', next);
       updateThemeButton();
     });
     updateThemeButton();
+
+    if (!store.persistent) $('storage-warning').hidden = false;
 
     render();
   </script>
