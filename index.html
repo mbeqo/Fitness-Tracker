@@ -5,19 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fitness Tracker</title>
   <style>
+    :root {
+      --bg: #f6f8fa; --text: #1f2328; --muted: #57606a;
+      --card: #ffffff; --border: #d0d7de; --row: #eaeef2;
+      --input: #ffffff; --accent: #1f6feb; --secondary: #6e7781; --danger: #cf222e;
+      color-scheme: light;
+    }
+    :root[data-theme="dark"] {
+      --bg: #0d1117; --text: #e6edf3; --muted: #8d96a0;
+      --card: #161b22; --border: #30363d; --row: #21262d;
+      --input: #0d1117; --accent: #2f81f7; --secondary: #484f58; --danger: #f85149;
+      color-scheme: dark;
+    }
     * { box-sizing: border-box; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
       max-width: 760px;
       margin: 0 auto;
       padding: 1.5rem 1rem;
-      color: #1f2328;
-      background: #f6f8fa;
+      color: var(--text);
+      background: var(--bg);
+      transition: background 0.2s, color 0.2s;
     }
-    h1 { margin-top: 0; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    h1 { margin: 0; }
     form, .card {
-      background: #fff;
-      border: 1px solid #d0d7de;
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 8px;
       padding: 1rem;
       margin-bottom: 1.5rem;
@@ -28,33 +42,47 @@
       gap: 0.75rem;
     }
     label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.25rem; }
-    input {
+    input, select {
       padding: 0.5rem;
       font-size: 1rem;
-      border: 1px solid #d0d7de;
+      border: 1px solid var(--border);
       border-radius: 6px;
+      background: var(--input);
+      color: var(--text);
     }
     button {
       padding: 0.55rem 1rem;
       font-size: 1rem;
       border: none;
       border-radius: 6px;
-      background: #1f6feb;
+      background: var(--accent);
       color: #fff;
       cursor: pointer;
     }
-    button.secondary { background: #6e7781; }
-    button.delete { background: transparent; color: #cf222e; padding: 0.2rem 0.4rem; }
+    button.secondary { background: var(--secondary); }
+    button.delete { background: transparent; color: var(--danger); padding: 0.2rem 0.4rem; }
+    button.theme { background: transparent; color: var(--text); border: 1px solid var(--border); }
     .actions { margin-top: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 0.45rem; border-bottom: 1px solid #eaeef2; }
-    th { font-size: 0.8rem; text-transform: uppercase; color: #57606a; }
-    .empty { color: #57606a; font-style: italic; }
+    th, td { text-align: left; padding: 0.45rem; border-bottom: 1px solid var(--row); }
+    th { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); }
+    .empty { color: var(--muted); font-style: italic; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
   </style>
+  <script>
+    // Apply the saved theme (or the system preference) before the page paints, to avoid a flash
+    (function () {
+      const saved = localStorage.getItem('fitness-tracker.theme');
+      const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
 </head>
 <body>
-  <h1>Fitness Tracker</h1>
+  <header>
+    <h1>Fitness Tracker</h1>
+    <button type="button" class="theme" id="theme-toggle"></button>
+  </header>
 
   <form id="workout-form">
     <div class="grid">
@@ -75,7 +103,7 @@
         <input type="number" id="weight" min="0" step="0.5" placeholder="0 for bodyweight">
       </label>
       <label>Unit
-        <select id="unit" style="padding:0.5rem;font-size:1rem;border:1px solid #d0d7de;border-radius:6px;">
+        <select id="unit">
           <option>kg</option>
           <option>lb</option>
         </select>
@@ -208,6 +236,20 @@
     // Default date to today (local time)
     const now = new Date();
     $('date').value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+    // Theme toggle
+    function updateThemeButton() {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      $('theme-toggle').textContent = dark ? '☀️ Light' : '🌙 Dark';
+      $('theme-toggle').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    }
+    $('theme-toggle').addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('fitness-tracker.theme', next);
+      updateThemeButton();
+    });
+    updateThemeButton();
 
     render();
   </script>
